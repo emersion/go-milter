@@ -56,7 +56,7 @@ func (m *Modifier) Quarantine(reason string) error {
 }
 
 // ChangeHeader replaces the header at the specified position with a new one.
-// The index is per name.
+// The index is per name and 1-based.
 func (m *Modifier) ChangeHeader(index int, name, value string) error {
 	var buffer bytes.Buffer
 	if err := binary.Write(&buffer, binary.BigEndian, uint32(index)); err != nil {
