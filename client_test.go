@@ -6,6 +6,7 @@ import (
 	nettextproto "net/textproto"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/emersion/go-message/textproto"
 )
@@ -474,5 +475,89 @@ func TestMilterClient_HeadersPerMessage(t *testing.T) {
 		}
 		_, act, err = session.End()
 		assertAction(act, err, ActAccept)
+	}
+}
+
+// TestMilterClient_BodySkip tests that the client stops sending the body, but
+// not the message, when the milter replies to a body chunk with ActSkip.
+func TestMilterClient_BodySkip(t *testing.T) {
+	local, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+
+	// Server only implements protocol version 2, which has no OptSkip.
+	received := make(chan string, 1)
+	go func() {
+		var codes []byte
+		defer func() { received <- string(codes) }()
+
+		conn, err := local.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		for {
+			msg, err := readPacket(conn, 5*time.Second)
+			if err != nil {
+				return
+			}
+			codes = append(codes, msg.Code)
+
+			var resp *Message
+			switch Code(msg.Code) {
+			case CodeOptNeg:
+				resp = msg
+			case CodeBody:
+				resp = &Message{Code: byte(ActSkip)}
+			case CodeEOB:
+				resp = &Message{Code: byte(ActContinue)}
+			default:
+				continue
+			}
+			if err := writePacket(conn, resp, 5*time.Second); err != nil {
+				return
+			}
+		}
+	}()
+
+	cl := NewClientWithOptions("tcp", local.Addr().String(), ClientOptions{
+		ProtocolMask: OptSkip,
+	})
+	defer cl.Close()
+	session, err := cl.Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	_, act, err := session.BodyReadFrom(bytes.NewReader(make([]byte, 3*MaxBodyChunk)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act.Code != ActContinue {
+		t.Fatal("Unexpected code:", act.Code)
+	}
+
+	act, err = session.BodyChunk([]byte("next message"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act.Code != ActSkip {
+		t.Fatal("Unexpected code:", act.Code)
+	}
+
+	// The second message is still in progress, so Close has to abort it.
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := string([]byte{
+		byte(CodeOptNeg),
+		byte(CodeBody), byte(CodeEOB),
+		byte(CodeBody), byte(CodeAbort), byte(CodeQuit),
+	})
+	if got := <-received; got != want {
+		t.Fatalf("Milter received commands %q, want %q", got, want)
 	}
 }

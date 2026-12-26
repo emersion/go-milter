@@ -218,7 +218,8 @@ func (s *ClientSession) readAction() (*Action, error) {
 		if msg.Code == 'p' /* progress */ {
 			continue
 		}
-		if ActionCode(msg.Code) != ActContinue {
+		// ActSkip only ends the body, the message is still in progress
+		if code := ActionCode(msg.Code); code != ActContinue && code != ActSkip {
 			s.needAbort = false
 		}
 
@@ -233,7 +234,7 @@ func parseAction(msg *Message) (*Action, error) {
 	var err error
 
 	switch ActionCode(msg.Code) {
-	case ActAccept, ActContinue, ActDiscard, ActReject, ActTempFail:
+	case ActAccept, ActContinue, ActDiscard, ActReject, ActTempFail, ActSkip:
 	case ActReplyCode:
 		if len(msg.Data) <= 4 {
 			return nil, fmt.Errorf("action read: unexpected data length: %v", len(msg.Data))
