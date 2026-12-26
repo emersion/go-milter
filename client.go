@@ -72,20 +72,18 @@ func NewClientWithOptions(network, address string, opts ClientOptions) *Client {
 }
 
 func (c *Client) Session() (*ClientSession, error) {
-	s := &ClientSession{
-		readTimeout:           c.opts.ReadTimeout,
-		writeTimeout:          c.opts.WriteTimeout,
-		clientProtocolVersion: 6,
-	}
-
 	// TODO(foxcpp): Connection pooling.
-
 	conn, err := c.opts.Dialer.Dial(c.network, c.address)
 	if err != nil {
 		return nil, fmt.Errorf("milter: session create: %w", err)
 	}
 
-	s.conn = conn
+	s := &ClientSession{
+		conn:                  conn,
+		readTimeout:           c.opts.ReadTimeout,
+		writeTimeout:          c.opts.WriteTimeout,
+		clientProtocolVersion: 6,
+	}
 	if err := s.negotiate(c.opts.ActionMask, c.opts.ProtocolMask); err != nil {
 		return nil, err
 	}
