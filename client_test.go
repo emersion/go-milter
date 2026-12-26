@@ -276,16 +276,20 @@ func TestMilterClient_UsualFlow(t *testing.T) {
 }
 
 func TestMilterClient_AbortFlow(t *testing.T) {
-	macros := make(map[string]string)
+	macrosCh := make(chan map[string]string, 1)
+	handleMacros := func(m *Modifier) {
+		macros := make(map[string]string)
+		for k, v := range m.Macros {
+			macros[k] = v
+		}
+		macrosCh <- macros
+	}
+
 	mm := MockMilter{
 		ConnResp: RespContinue,
 		HeloResp: RespContinue,
-		HeloMod: func(m *Modifier) {
-			macros = m.Macros
-		},
-		AbortMod: func(m *Modifier) {
-			macros = m.Macros
-		},
+		HeloMod:  handleMacros,
+		AbortMod: handleMacros,
 	}
 	s := Server{
 		NewMilter: func() Milter {
@@ -344,6 +348,7 @@ func TestMilterClient_AbortFlow(t *testing.T) {
 	if mm.HeloValue != "helo_host" {
 		t.Fatal("Wrong helo value:", mm.HeloValue)
 	}
+	macros := <-macrosCh
 	if v, ok := macros["tls_version"]; !ok || v != "very old" {
 		t.Fatal("Wrong tls_version macro value:", v)
 	}
@@ -354,6 +359,7 @@ func TestMilterClient_AbortFlow(t *testing.T) {
 	}
 
 	// Validate macro values are preserved for the abort callback
+	macros = <-macrosCh
 	if v, ok := macros["tls_version"]; !ok || v != "very old" {
 		t.Fatal("Wrong tls_version macro value: ", v)
 	}
@@ -363,6 +369,7 @@ func TestMilterClient_AbortFlow(t *testing.T) {
 	if mm.HeloValue != "repeated_helo_host" {
 		t.Fatal("Wrong helo value:", mm.HeloValue)
 	}
+	macros = <-macrosCh
 	if len(macros["tls_version"]) != 0 {
 		t.Fatal("Unexpected macro data:", macros)
 	}
