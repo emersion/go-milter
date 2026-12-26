@@ -10,3 +10,6 @@ tasks:
   - test: |
       cd go-milter
       go test ./...
+  - gofmt: |
+      cd go-milter
+      test -z $(gofmt -l .)
