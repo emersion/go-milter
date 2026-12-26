@@ -85,6 +85,7 @@ func (c *Client) Session() (*ClientSession, error) {
 		clientProtocolVersion: 6,
 	}
 	if err := s.negotiate(c.opts.ActionMask, c.opts.ProtocolMask); err != nil {
+		conn.Close()
 		return nil, err
 	}
 
